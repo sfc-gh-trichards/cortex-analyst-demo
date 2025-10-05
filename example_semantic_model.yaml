@@ -1,0 +1,194 @@
+# Example Semantic Model for Cortex Analyst
+# 
+# This is a template showing how to create a semantic model YAML file.
+# Upload this to a Snowflake stage and reference it in your app.
+#
+# To upload:
+#   CREATE STAGE my_database.my_schema.semantic_models;
+#   PUT file://example_semantic_model.yaml @my_database.my_schema.semantic_models;
+#
+# Then reference as: "my_database.my_schema.semantic_models/example_semantic_model.yaml"
+
+name: sales_analytics
+description: >
+  This semantic model provides access to sales data including
+  revenue, orders, customers, and product information.
+
+tables:
+  - name: sales
+    description: Main sales transactions table
+    base_table:
+      database: my_database
+      schema: my_schema
+      table: sales_fact
+    dimensions:
+      - name: order_date
+        synonyms:
+          - date
+          - transaction date
+          - sale date
+        description: Date when the order was placed
+        expr: order_date
+        data_type: DATE
+        unique: false
+        sample_values:
+          - "2024-01-01"
+          - "2024-01-02"
+
+      - name: customer_id
+        description: Unique identifier for the customer
+        expr: customer_id
+        data_type: NUMBER
+        unique: false
+
+      - name: product_id
+        description: Unique identifier for the product
+        expr: product_id
+        data_type: NUMBER
+        unique: false
+
+      - name: region
+        synonyms:
+          - location
+          - area
+          - territory
+        description: Geographic region of the sale
+        expr: region
+        data_type: VARCHAR
+        unique: false
+        sample_values:
+          - "North America"
+          - "Europe"
+          - "Asia Pacific"
+
+    measures:
+      - name: total_revenue
+        synonyms:
+          - revenue
+          - sales
+          - sales amount
+        description: Total revenue from sales
+        expr: SUM(revenue)
+        data_type: NUMBER
+        default_aggregation: sum
+
+      - name: order_count
+        synonyms:
+          - number of orders
+          - order volume
+        description: Total number of orders
+        expr: COUNT(order_id)
+        data_type: NUMBER
+        default_aggregation: sum
+
+      - name: average_order_value
+        synonyms:
+          - avg order value
+          - AOV
+        description: Average revenue per order
+        expr: AVG(revenue)
+        data_type: NUMBER
+        default_aggregation: avg
+
+  - name: customers
+    description: Customer information table
+    base_table:
+      database: my_database
+      schema: my_schema
+      table: customers
+    dimensions:
+      - name: customer_id
+        description: Unique identifier for the customer
+        expr: customer_id
+        data_type: NUMBER
+        unique: true
+
+      - name: customer_name
+        description: Name of the customer
+        expr: customer_name
+        data_type: VARCHAR
+        unique: false
+
+      - name: customer_segment
+        synonyms:
+          - segment
+          - customer type
+        description: Customer segmentation category
+        expr: segment
+        data_type: VARCHAR
+        unique: false
+        sample_values:
+          - "Enterprise"
+          - "SMB"
+          - "Startup"
+
+      - name: industry
+        description: Industry of the customer
+        expr: industry
+        data_type: VARCHAR
+        unique: false
+        sample_values:
+          - "Technology"
+          - "Finance"
+          - "Retail"
+
+# Define relationships between tables
+relationships:
+  - name: sales_to_customers
+    left_table: sales
+    right_table: customers
+    join_type: left
+    join_conditions:
+      - left_column: customer_id
+        right_column: customer_id
+
+# Define time grains for date dimensions
+time_dimensions:
+  - name: order_date
+    description: Order date with time grain support
+    expr: order_date
+    unique: false
+    data_type: DATE
+    time_grains:
+      - day
+      - week
+      - month
+      - quarter
+      - year
+
+# Verified queries - examples that work well with this model
+verified_queries:
+  - name: monthly_revenue
+    question: "What is the total revenue by month?"
+    sql: |
+      SELECT 
+        DATE_TRUNC('month', order_date) as month,
+        SUM(revenue) as total_revenue
+      FROM my_database.my_schema.sales_fact
+      GROUP BY month
+      ORDER BY month DESC
+
+  - name: top_customers
+    question: "Who are the top 10 customers by revenue?"
+    sql: |
+      SELECT 
+        c.customer_name,
+        SUM(s.revenue) as total_revenue
+      FROM my_database.my_schema.sales_fact s
+      JOIN my_database.my_schema.customers c
+        ON s.customer_id = c.customer_id
+      GROUP BY c.customer_name
+      ORDER BY total_revenue DESC
+      LIMIT 10
+
+  - name: revenue_by_region
+    question: "Show me revenue breakdown by region"
+    sql: |
+      SELECT 
+        region,
+        SUM(revenue) as total_revenue,
+        COUNT(order_id) as order_count
+      FROM my_database.my_schema.sales_fact
+      GROUP BY region
+      ORDER BY total_revenue DESC
+
